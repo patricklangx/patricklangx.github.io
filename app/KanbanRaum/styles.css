@@ -246,6 +246,8 @@ h1 { margin-bottom: 4px; font: 700 29px -apple-system, BlinkMacSystemFont, 'Sego
 .paste-hint { margin: 6px 0 0; color: #9093a1; font-size: 10px; }
 .file-preview { margin: 8px 0 0; color: #a1a3af; font-size: 9px; }
 .dialog-actions { display: flex; align-items: center; gap: 8px; margin-top: 21px; }
+.dialog-confirmation { margin: 0; color: #777b8a; font-size: 12px; line-height: 1.65; }
+.dialog-confirmation-preformatted { white-space: pre-wrap; }
 .save-status { flex: 1; margin: 0; color: #bd5660; font-size: 10px; line-height: 1.4; }
 .action-spacer { flex: 1; }
 .button-danger { color: #bd5660; background: #fff; border-color: #f0d9dc; }
@@ -433,6 +435,7 @@ h1 { margin-bottom: 4px; font: 700 29px -apple-system, BlinkMacSystemFont, 'Sego
 :root[data-theme="dark"] .button-danger { border-color: #5a383f; background: #29232b; color: #f08b95; }
 :root[data-theme="dark"] .button-danger:hover { background: #35272e; }
 :root[data-theme="dark"] .info-dialog > p { color: #b0b4c2; }
+:root[data-theme="dark"] .dialog-confirmation { color: #b0b4c2; }
 :root[data-theme="dark"] .folder-example { color: #c2c5d0; }
 :root[data-theme="dark"] .deeper { color: #b0aaff; }
 :root[data-theme="dark"] .toast { border-color: #3e414f; background: #282b36; color: #e0e2eb; box-shadow: 0 8px 24px #0005; }

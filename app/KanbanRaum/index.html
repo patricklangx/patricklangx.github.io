@@ -44,7 +44,6 @@
 
       <div class="sidebar-bottom">
         <div class="local-note"><span class="status-dot"></span><span data-i18n="localFiles">Your files stay on your device</span></div>
-        <button class="text-button" id="help-button"><span data-i18n="help">How it works</span><span aria-hidden="true">↗</span></button>
         <button class="trash-button" id="empty-trash-button" type="button" disabled>🗑 Empty trash (0)</button>
       </div>
     </aside>
@@ -130,6 +129,74 @@
         <button class="button button-primary" type="submit" data-i18n="createPhase">Create phase</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog class="phase-dialog" id="rename-phase-dialog">
+    <form id="rename-phase-form">
+      <div class="dialog-header">
+        <div><span class="dialog-eyebrow" data-i18n="renamePhaseEyebrow">RENAME PHASE</span><h2 data-i18n="renamePhaseTitle">Rename phase</h2></div>
+        <button class="icon-button" type="button" id="close-rename-phase-dialog" aria-label="Close" data-i18n-aria-label="close">×</button>
+      </div>
+      <label class="field-label" for="rename-phase-name" data-i18n="phaseName">Name</label>
+      <input class="text-input" id="rename-phase-name" name="name" maxlength="90" required>
+      <div class="dialog-actions">
+        <span class="action-spacer"></span>
+        <button class="button button-secondary" type="button" id="cancel-rename-phase-dialog" data-i18n="cancel">Cancel</button>
+        <button class="button button-primary" type="submit" data-i18n="renamePhaseAction">Rename</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="phase-dialog" id="delete-phase-dialog">
+    <div class="dialog-header">
+      <div><span class="dialog-eyebrow" data-i18n="deletePhaseEyebrow">DELETE PHASE</span><h2 data-i18n="deletePhaseTitle">Delete phase</h2></div>
+      <button class="icon-button" type="button" id="close-delete-phase-dialog" aria-label="Close" data-i18n-aria-label="close">×</button>
+    </div>
+    <p class="dialog-confirmation" id="delete-phase-confirmation"></p>
+    <div class="dialog-actions">
+      <span class="action-spacer"></span>
+      <button class="button button-secondary" type="button" id="cancel-delete-phase-dialog" data-i18n="cancel">Cancel</button>
+      <button class="button button-danger" type="button" id="confirm-delete-phase" data-i18n="delete">Delete</button>
+    </div>
+  </dialog>
+
+  <dialog class="phase-dialog" id="delete-board-dialog">
+    <div class="dialog-header">
+      <div><span class="dialog-eyebrow" data-i18n="deleteBoardEyebrow">DELETE BOARD</span><h2 data-i18n="deleteBoardTitle">Delete board</h2></div>
+      <button class="icon-button" type="button" id="close-delete-board-dialog" aria-label="Close" data-i18n-aria-label="close">×</button>
+    </div>
+    <p class="dialog-confirmation" id="delete-board-confirmation"></p>
+    <div class="dialog-actions">
+      <span class="action-spacer"></span>
+      <button class="button button-secondary" type="button" id="cancel-delete-board-dialog" data-i18n="cancel">Cancel</button>
+      <button class="button button-danger" type="button" id="confirm-delete-board" data-i18n="delete">Delete</button>
+    </div>
+  </dialog>
+
+  <dialog class="phase-dialog" id="empty-trash-dialog">
+    <div class="dialog-header">
+      <div><span class="dialog-eyebrow" data-i18n="trashClearEyebrow">EMPTY TRASH</span><h2 data-i18n="trashClearTitle">Empty trash</h2></div>
+      <button class="icon-button" type="button" id="close-empty-trash-dialog" aria-label="Close" data-i18n-aria-label="close">×</button>
+    </div>
+    <p class="dialog-confirmation dialog-confirmation-preformatted" id="empty-trash-confirmation"></p>
+    <div class="dialog-actions">
+      <span class="action-spacer"></span>
+      <button class="button button-secondary" type="button" id="cancel-empty-trash-dialog" data-i18n="cancel">Cancel</button>
+      <button class="button button-danger" type="button" id="confirm-empty-trash" data-i18n="trashClearAction">Empty trash</button>
+    </div>
+  </dialog>
+
+  <dialog class="phase-dialog" id="trash-phase-tasks-dialog">
+    <div class="dialog-header">
+      <div><span class="dialog-eyebrow" data-i18n="phaseTrashAllEyebrow">MOVE TO TRASH</span><h2 data-i18n="phaseTrashAllTitle">Move work items to trash</h2></div>
+      <button class="icon-button" type="button" id="close-trash-phase-tasks-dialog" aria-label="Close" data-i18n-aria-label="close">×</button>
+    </div>
+    <p class="dialog-confirmation dialog-confirmation-preformatted" id="trash-phase-tasks-confirmation"></p>
+    <div class="dialog-actions">
+      <span class="action-spacer"></span>
+      <button class="button button-secondary" type="button" id="cancel-trash-phase-tasks-dialog" data-i18n="cancel">Cancel</button>
+      <button class="button button-danger" type="button" id="confirm-trash-phase-tasks" data-i18n="moveToTrash">Move to trash</button>
+    </div>
   </dialog>
 
   <dialog class="phase-dialog" id="board-dialog">

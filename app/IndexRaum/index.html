@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f8fc">
+  <title data-i18n="appTitle">IndexRaum – Your links, all in one place</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='12' fill='%232d69cf'/%3E%3Cpath d='M12 12h16v4H12zm0 7h16v4H12zm0 7h10v4H12z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script src="languages/load-language.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand-row" href="#" aria-label="IndexRaum home" data-i18n-aria-label="homeAria" id="homeButton">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span class="brand-copy"><strong>Index<span>Raum</span></strong><small data-i18n="brandTagline">Your links at a glance</small></span>
+      </a>
+
+      <div class="section-heading">
+        <span data-i18n="collectionHeading">YOUR COLLECTION</span>
+        <button class="icon-button" id="addCategoryButton" type="button" aria-label="Add category" title="Add category" data-i18n-aria-label="addCategoryAria" data-i18n-title="addCategoryAria">＋</button>
+      </div>
+      <nav class="tree" id="categoryTree" aria-label="Link categories" data-i18n-aria-label="categoryNavigationAria"></nav>
+
+      <div class="sidebar-bottom">
+        <div class="storage-note"><span class="status-dot"></span><span id="storageStatus" data-i18n="storageDisconnected">No Markdown file connected</span></div>
+        <button class="storage-button" id="dataFileButton" type="button" data-i18n="dataFileSelect">Choose Markdown file</button>
+        <button class="trash-button" id="trashButton" type="button" disabled>
+          <span>▤ <span data-i18n="trashLabel">Trash</span></span><span id="trashCount">0</span>
+        </button>
+        <button class="theme-toggle" id="themeToggleButton" type="button" aria-label="Enable dark mode" title="Enable dark mode" data-i18n-aria-label="themeEnableDark" data-i18n-title="themeEnableDark">
+          <span class="theme-icon" aria-hidden="true">☾</span><span data-i18n="appearance">Appearance</span><span class="theme-state" data-i18n="themeLight">Light</span>
+        </button>
+      </div>
+    </aside>
+
+    <main class="main-panel">
+      <header class="topbar">
+        <div class="breadcrumb"><span data-i18n="breadcrumbLinks">Your links</span><span class="crumb-separator">/</span><strong id="breadcrumbName" data-i18n="overview">Overview</strong></div>
+        <label class="search-box">
+          <span aria-hidden="true">⌕</span>
+          <input id="searchInput" type="search" placeholder="Search links…" autocomplete="off" aria-label="Search links" data-i18n-placeholder="searchPlaceholder" data-i18n-aria-label="searchAria">
+          <kbd>⌘ K</kbd>
+        </label>
+      </header>
+
+      <section class="content">
+        <div class="dashboard-heading">
+          <div class="heading-copy">
+            <h1 id="dashboardTitle" data-i18n="allLinks">All links</h1>
+            <p class="heading-description" id="dashboardDescription" hidden></p>
+          </div>
+          <div class="dashboard-heading-side">
+            <div class="dashboard-actions">
+              <button class="button button-secondary" id="renameCategoryButton" type="button" title="Rename" data-i18n-title="renameCategory" hidden data-i18n="renameCategory">Rename</button>
+              <button class="button button-secondary" id="deleteCategoryButton" type="button" title="Delete category" data-i18n-title="deleteCategory" hidden data-i18n="deleteCategory">Delete category</button>
+              <button class="button button-primary" id="addLinkButton" type="button"><span aria-hidden="true">＋</span> <span data-i18n="addLink">Add link</span></button>
+            </div>
+            <div class="link-total"><strong id="linkTotal">0</strong><span><span data-i18n="savedLabel">saved</span><br><span data-i18n="linksLabel">Links</span></span></div>
+          </div>
+        </div>
+        <div class="category-tabs" id="categoryTabs" aria-label="Categories" data-i18n-aria-label="categoriesAria"></div>
+        <div class="link-grid" id="linkGrid"></div>
+        <div class="empty-state" id="emptyState" hidden>
+          <div class="empty-illustration" aria-hidden="true"><span>↗</span><i></i><i></i></div>
+          <h2 id="emptyTitle" data-i18n="emptyLinksTitle">All links</h2>
+          <p id="emptyDescription" data-i18n="emptyLinksDescription">Choose a category or add a link to get started.</p>
+          <button class="button button-primary" id="emptyAddLinkButton" type="button">＋ <span data-i18n="emptyAddLink">Add link</span></button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <dialog class="app-dialog" id="linkDialog">
+    <form id="linkForm">
+      <div class="dialog-topline"><span class="dialog-mark" aria-hidden="true">↗</span><button class="dialog-close" type="button" data-close="linkDialog" aria-label="Close" data-i18n-aria-label="close">×</button></div>
+      <h2 id="linkDialogTitle" data-i18n="newLinkTitle">Add a link</h2>
+      <p class="dialog-description" data-i18n="linkDialogDescription">Save a page you want to find again quickly.</p>
+      <label for="linkNameInput" data-i18n="linkNameLabel">Name</label>
+      <input id="linkNameInput" name="name" maxlength="90" placeholder="e.g. My notebook" data-i18n-placeholder="linkNamePlaceholder" required>
+      <label for="linkUrlInput" data-i18n="urlLabel">Web address</label>
+      <input id="linkUrlInput" name="url" type="text" inputmode="url" placeholder="https://example.com" data-i18n-placeholder="urlPlaceholder" required>
+      <label for="linkDescriptionInput"><span data-i18n="descriptionLabel">Description</span> <span class="optional-label" data-i18n="optional">optional</span></label>
+      <textarea id="linkDescriptionInput" name="description" maxlength="500" rows="3" placeholder="What is this page about?" data-i18n-placeholder="descriptionPlaceholder"></textarea>
+      <label for="linkCategoryInput" data-i18n="categoryLabel">Category</label>
+      <select id="linkCategoryInput" name="category" required></select>
+      <p class="form-error" id="linkFormError" role="alert" hidden></p>
+      <div class="dialog-actions"><button class="button button-secondary" type="button" data-close="linkDialog" data-i18n="cancel">Cancel</button><button class="button button-primary" id="linkSubmitButton" type="submit" data-i18n="saveLink">Save link</button></div>
+    </form>
+  </dialog>
+
+  <dialog class="app-dialog trash-dialog" id="trashDialog">
+    <div class="dialog-topline"><span class="dialog-mark" aria-hidden="true">▤</span><button class="dialog-close" type="button" data-close="trashDialog" aria-label="Close" data-i18n-aria-label="close">×</button></div>
+    <p class="eyebrow" data-i18n="trashEyebrow">DELETED ITEMS</p>
+    <h2 data-i18n="trashTitle">Trash</h2>
+    <p class="dialog-description" data-i18n="trashDescription">Items stay here until you restore or permanently delete them.</p>
+    <div class="trash-items" id="trashItems"></div>
+    <div class="dialog-actions">
+      <button class="button button-danger" id="emptyTrashButton" type="button" disabled data-i18n="emptyTrashButton">🗑 Empty trash</button>
+      <button class="button button-secondary" type="button" data-close="trashDialog" data-i18n="close">Close</button>
+    </div>
+  </dialog>
+
+  <dialog class="app-dialog compact-dialog" id="dataFileDialog">
+    <div class="dialog-topline"><span class="dialog-mark" aria-hidden="true">▤</span><button class="dialog-close" type="button" data-close="dataFileDialog" aria-label="Close" data-i18n-aria-label="close">×</button></div>
+    <p class="eyebrow" data-i18n="dataEyebrow">SAVED LOCALLY</p>
+    <h2 data-i18n="dataTitle">Your Markdown data file</h2>
+    <p class="dialog-description" data-i18n="dataDescription">Links, categories, descriptions, and trash are saved directly in a .md file. Create a new file or open an existing IndexRaum file.</p>
+    <div class="file-dialog-actions">
+      <button class="button button-primary" id="createDataFileButton" type="button" data-i18n="newDataFile">＋ New data file</button>
+      <button class="button button-secondary" id="openDataFileButton" type="button" data-i18n="openDataFile">Open existing file</button>
+    </div>
+    <p class="form-error" id="fileDialogError" role="alert" hidden></p>
+  </dialog>
+
+  <dialog class="app-dialog compact-dialog" id="categoryDialog">
+    <form id="categoryForm">
+      <div class="dialog-topline"><span class="dialog-mark" aria-hidden="true">▦</span><button class="dialog-close" type="button" data-close="categoryDialog" aria-label="Close" data-i18n-aria-label="close">×</button></div>
+      <h2 id="categoryDialogTitle" data-i18n="newCategoryTitle">New category</h2>
+      <p class="dialog-description" id="categoryDialogDescription" data-i18n="newCategoryDescription">Give your new collection a name and an icon.</p>
+      <label for="categoryNameInput" data-i18n="categoryNameLabel">Category name</label>
+      <input id="categoryNameInput" name="name" maxlength="40" placeholder="e.g. Inspiration" data-i18n-placeholder="categoryNamePlaceholder" required>
+      <fieldset class="category-icon-field">
+        <legend data-i18n="categoryIconLegend">Category icon</legend>
+        <div class="category-icon-picker" id="categoryIconPicker" role="group" aria-label="Choose a category icon" data-i18n-aria-label="categoryIconAria"></div>
+      </fieldset>
+      <div class="dialog-actions"><button class="button button-secondary" type="button" data-close="categoryDialog" data-i18n="cancel">Cancel</button><button class="button button-primary" type="submit" data-i18n="save">Save</button></div>
+    </form>
+  </dialog>
+  <dialog class="app-dialog compact-dialog" id="categoryDeleteDialog" aria-labelledby="categoryDeleteTitle" aria-describedby="categoryDeleteDescription">
+    <div class="dialog-topline"><span class="dialog-mark" aria-hidden="true">▤</span><button class="dialog-close" type="button" data-close="categoryDeleteDialog" aria-label="Close" data-i18n-aria-label="close">×</button></div>
+    <h2 id="categoryDeleteTitle" data-i18n="deleteCategoryDialogTitle">Move category to trash?</h2>
+    <p class="dialog-description" id="categoryDeleteDescription"></p>
+    <div class="dialog-actions">
+      <button class="button button-secondary" type="button" data-close="categoryDeleteDialog" data-i18n="cancel">Cancel</button>
+      <button class="button button-danger" id="confirmCategoryDeleteButton" type="button" data-i18n="moveCategoryToTrash">Move to trash</button>
+    </div>
+  </dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

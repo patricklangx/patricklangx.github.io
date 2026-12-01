@@ -106,6 +106,10 @@ document.querySelector('#deleteItemButton').addEventListener('click', deleteSele
 document.querySelector('#emptyTrashButton').addEventListener('click', emptyTrash);
 document.querySelector('#closeDialog').addEventListener('click', () => createDialog.close());
 document.querySelector('#cancelDialog').addEventListener('click', () => createDialog.close());
+const trashDialog = document.querySelector('#trashDialog');
+document.querySelector('#closeTrashDialog').addEventListener('click', () => trashDialog.close('cancel'));
+const deleteEntryDialog = document.querySelector('#deleteEntryDialog');
+document.querySelector('#closeDeleteEntryDialog').addEventListener('click', () => deleteEntryDialog.close('cancel'));
 createForm.addEventListener('submit', handleCreate);
 void initializeApp();
 
@@ -313,41 +317,55 @@ async function saveProjectOrder(order) {
 }
 
 async function renderTree() {
+  const scrollTop = tree.scrollTop;
+  const focusedPath = tree.contains(document.activeElement)
+    ? document.activeElement.dataset.treePath
+    : null;
   tree.replaceChildren();
-  if (!vaultHandle) {
-    tree.innerHTML = `<div class="tree-empty">${escapeHtml(translate('treeConnectPrompt'))}</div>`;
-    return;
-  }
-  if (projects.length === 0) {
-    tree.innerHTML = `<div class="tree-empty">${escapeHtml(translate('treeNoProjects'))}</div>`;
-    return;
-  }
-  for (const project of projects) {
-    const path = [project.name];
-    const expanded = expandedPaths.has(pathKey(path));
-    const childCount = await countVisibleEntries(project.handle);
-    const row = makeTreeRow(project.name, 'project', path, expanded, currentProject?.name === project.name && !activeNote && pathKey(currentFolderPath) === pathKey(path), childCount);
-    tree.append(row);
-    row.addEventListener('click', async () => {
-      currentProject = project;
-      currentFolder = project.handle;
-      currentFolderParent = vaultHandle;
-      currentFolderPath = path;
-      activeNote = null;
-      activeNotePath = [];
-      rememberLastProject(project);
-      toggleExpanded(path);
-      await renderTree();
-      renderProject(project);
-      updateControls();
-    });
-    attachDragSource(row, 'project', path);
-    attachProjectDropTarget(row, project);
-    if (expanded) {
-      const children = document.createElement('div');
-      children.className = 'tree-children';
-      await appendDirectoryEntries(children, project.handle, path);
-      tree.append(children);
+  try {
+    if (!vaultHandle) {
+      tree.innerHTML = `<div class="tree-empty">${escapeHtml(translate('treeConnectPrompt'))}</div>`;
+      return;
+    }
+    if (projects.length === 0) {
+      tree.innerHTML = `<div class="tree-empty">${escapeHtml(translate('treeNoProjects'))}</div>`;
+      return;
+    }
+    for (const project of projects) {
+      const path = [project.name];
+      const expanded = expandedPaths.has(pathKey(path));
+      const childCount = await countVisibleEntries(project.handle);
+      const row = makeTreeRow(project.name, 'project', path, expanded, currentProject?.name === project.name && !activeNote && pathKey(currentFolderPath) === pathKey(path), childCount);
+      tree.append(row);
+      row.addEventListener('click', async () => {
+        row.focus({ preventScroll: true });
+        currentProject = project;
+        currentFolder = project.handle;
+        currentFolderParent = vaultHandle;
+        currentFolderPath = path;
+        activeNote = null;
+        activeNotePath = [];
+        rememberLastProject(project);
+        toggleExpanded(path);
+        await renderTree();
+        renderProject(project);
+        updateControls();
+      });
+      attachDragSource(row, 'project', path);
+      attachProjectDropTarget(row, project);
+      if (expanded) {
+        const children = document.createElement('div');
+        children.className = 'tree-children';
+        await appendDirectoryEntries(children, project.handle, path);
+        tree.append(children);
+      }
+    }
+  } finally {
+    tree.scrollTop = scrollTop;
+    if (focusedPath) {
+      const focusedRow = [...tree.querySelectorAll('.tree-item')]
+        .find((row) => row.dataset.treePath === focusedPath);
+      focusedRow?.focus({ preventScroll: true });
     }
   }
 }
@@ -387,6 +405,7 @@ async function appendDirectoryEntries(parent, directoryHandle, parentPath) {
     parent.append(row);
     row.addEventListener('click', async (event) => {
       event.stopPropagation();
+      row.focus({ preventScroll: true });
       currentProject = projects.find((project) => project.name === parentPath[0]) ?? null;
       rememberLastProject(currentProject);
       if (entry.kind === 'folder') {
@@ -426,6 +445,7 @@ function makeTreeRow(label, kind, path, expanded, active, childCount = null) {
   row.className = `tree-item${kind === 'project' ? ' project-row' : ''}${kind === 'note' ? ' note-row' : ''}${active ? ' active' : ''}`;
   row.setAttribute('role', 'treeitem');
   row.setAttribute('aria-expanded', String(expanded));
+  row.dataset.treePath = JSON.stringify(path);
   row.style.paddingLeft = kind === 'project' ? '8px' : '7px';
   const arrow = document.createElement('span');
   arrow.className = 'tree-arrow';
@@ -582,6 +602,31 @@ function openCreateDialog(mode) {
   requestAnimationFrame(() => nameInput.focus());
 }
 
+function openRenameDialog(kind) {
+  const note = activeNote;
+  let oldName = '';
+  if (kind === 'note') oldName = note?.name ?? '';
+  else if (kind === 'project') oldName = currentProject?.name ?? '';
+  else oldName = currentFolderPath.at(-1) ?? '';
+
+  createMode = `rename-${kind}`;
+  const isNote = kind === 'note';
+  document.querySelector('#dialogEyebrow').textContent = translate('renameEyebrow');
+  document.querySelector('#dialogTitle').textContent = translate(isNote ? 'renameNoteTitle' : kind === 'project' ? 'renameProjectTitle' : 'renameFolderTitle');
+  document.querySelector('#dialogDescription').textContent = translate(isNote ? 'renameDescription' : kind === 'project' ? 'renameProjectDescription' : 'renameFolderDescription');
+  document.querySelector('#nameLabel').textContent = translate(isNote ? 'renameNoteLabel' : kind === 'project' ? 'renameProjectLabel' : 'renameFolderLabel');
+  document.querySelector('#createSubmit').textContent = translate('renameButtonSubmit');
+  document.querySelector('#inputHint').textContent = isNote ? translate('createNoteHint') : translate('nameInputHint');
+  nameInput.placeholder = oldName;
+  nameInput.value = oldName;
+  clearCreateError();
+  createDialog.showModal();
+  requestAnimationFrame(() => {
+    nameInput.focus();
+    nameInput.select();
+  });
+}
+
 function showCreateError(message) {
   const errorMessage = document.querySelector('#createError');
   errorMessage.textContent = message;
@@ -603,6 +648,10 @@ async function handleCreate(event) {
   const name = sanitizeName(nameInput.value);
   if (!name) {
     showCreateError(translate('validNameRequired'));
+    return;
+  }
+  if (createMode.startsWith('rename-')) {
+    await renameItem(createMode.slice('rename-'.length), name);
     return;
   }
   try {
@@ -763,10 +812,26 @@ async function emptyTrash() {
       return;
     }
 
-    const listing = entries.map((entry) => `${entry.kind === 'directory' ? '📁' : '📄'} ${entry.path.join('/')}`).join('\n');
-    const confirmation = translate('trashConfirmIntro', { listing })
-      + translate(entries.length === 1 ? 'trashConfirmOne' : 'trashConfirmMany', { count: entries.length });
-    const confirmed = window.confirm(confirmation);
+    const listing = document.querySelector('#trashListing');
+    listing.replaceChildren(...entries.map((entry) => {
+      const item = document.createElement('li');
+      const icon = document.createElement('span');
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = entry.kind === 'directory' ? '📁' : '📄';
+      const path = document.createElement('span');
+      path.textContent = entry.path.join('/');
+      item.append(icon, path);
+      return item;
+    }));
+    document.querySelector('#trashConfirmCount').textContent = translate(
+      entries.length === 1 ? 'trashConfirmOne' : 'trashConfirmMany',
+      { count: entries.length }
+    );
+    trashDialog.returnValue = '';
+    trashDialog.showModal();
+    const confirmed = await new Promise((resolve) => {
+      trashDialog.addEventListener('close', () => resolve(trashDialog.returnValue === 'confirm'), { once: true });
+    });
     if (!confirmed) return;
 
     const topLevelEntries = [];
@@ -978,10 +1043,20 @@ function applyEditorCommand(editor, command) {
   let replacementStart = start;
   let replacementEnd = end;
   const wrapSelection = (before, after = before) => {
-    const isWrapped = selected.startsWith(before) && selected.endsWith(after) && selected.length >= before.length + after.length;
-    replacement = isWrapped ? selected.slice(before.length, selected.length - after.length) : `${before}${selectedOrHint}${after}`;
-    selectionStart = start + (isWrapped ? 0 : before.length);
-    selectionEnd = selectionStart + (isWrapped ? replacement.length : selectedOrHint.length);
+    const leadingBreak = selected.match(/^[\r\n]+/)?.[0] ?? '';
+    const trailingBreak = selected.match(/[\r\n]+$/)?.[0] ?? '';
+    const coreStart = leadingBreak.length;
+    const coreEnd = selected.length - trailingBreak.length;
+    const core = selected.slice(coreStart, coreEnd);
+    const coreOrHint = core || selectedOrHint;
+    const isWrapped = core.startsWith(before) && core.endsWith(after) && core.length >= before.length + after.length;
+    const wrappedCore = isWrapped
+      ? core.slice(before.length, core.length - after.length)
+      : `${before}${coreOrHint}${after}`;
+    replacement = `${leadingBreak}${wrappedCore}${trailingBreak}`;
+    const contentStart = leadingBreak.length + (isWrapped ? 0 : before.length);
+    selectionStart = start + contentStart;
+    selectionEnd = selectionStart + (isWrapped ? wrappedCore.length : coreOrHint.length);
   };
   if (command === 'bold') wrapSelection('**');
   else if (command === 'italic') wrapSelection('*');
@@ -1285,36 +1360,42 @@ async function renameSelectedItem() {
   const note = activeNote;
   const kind = note ? 'note' : currentFolderPath.length > 1 ? 'folder' : currentProject ? 'project' : null;
   if (!kind) return;
+  openRenameDialog(kind);
+}
 
+async function renameItem(kind, submittedName) {
+  const note = kind === 'note' ? activeNote : null;
   let parent;
   let oldName;
   let newName;
   if (note) {
     parent = note.directoryHandle;
     oldName = note.filename;
-    const inputName = window.prompt(translate('renameNotePrompt'), note.name);
-    if (inputName === null) return;
-    const sanitized = sanitizeName(inputName);
-    if (!sanitized) return showToast(translate('validNameRequired'));
-    newName = sanitized.toLowerCase().endsWith('.md') ? sanitized : `${sanitized}.md`;
+    newName = submittedName.toLowerCase().endsWith('.md') ? submittedName : `${submittedName}.md`;
   } else if (kind === 'project') {
     parent = vaultHandle;
     oldName = currentProject.name;
-    newName = sanitizeName(window.prompt(translate('renameProjectPrompt'), oldName) ?? '');
+    newName = submittedName;
   } else {
     parent = currentFolderParent;
     oldName = currentFolderPath.at(-1);
-    newName = sanitizeName(window.prompt(translate('renameFolderPrompt'), oldName) ?? '');
+    newName = submittedName;
   }
 
-  if (!newName) return;
-  if (newName === oldName) return;
+  if (!newName) {
+    showCreateError(translate('validNameRequired'));
+    return;
+  }
+  if (newName === oldName) {
+    createDialog.close();
+    return;
+  }
   if (kind === 'folder' && HIDDEN_DIRECTORY_NAMES.has(newName.toLocaleLowerCase('en-US'))) {
-    showToast(translate('reservedFolderName'));
+    showCreateError(translate('reservedFolderName'));
     return;
   }
   if (await entryExistsExcept(parent, newName, oldName)) {
-    showToast(translate('duplicateEntry', { name: newName }));
+    showCreateError(translate('duplicateEntry', { name: newName }));
     return;
   }
 
@@ -1380,9 +1461,10 @@ async function renameSelectedItem() {
 
     await renderTree();
     updateControls();
+    createDialog.close();
     showToast(translate('renamedItem', { itemType: translateItemType(kind) }));
   } catch (error) {
-    showToast(translate('renameItemError', { itemType: translateItemType(kind), details: error.message }));
+    showCreateError(translate('renameItemError', { itemType: translateItemType(kind), details: error.message }));
   }
 }
 
@@ -1709,7 +1791,19 @@ async function deleteSelectedItem() {
   const trashNotice = `\n\n${translate('trashNotice')}`;
   let archiveNotice = '';
   const confirmation = `${translate(confirmKey, { name: name.replace(/\.md$/i, '') })}${contentsWarning}${trashNotice}`;
-  if (!window.confirm(confirmation)) return;
+  if (kind !== 'note') {
+    document.querySelector('#deleteEntryEyebrow').textContent = translate(kind === 'folder' ? 'deleteFolderEyebrow' : 'deleteProjectEyebrow');
+    document.querySelector('#deleteEntryDialogTitle').textContent = translate(confirmKey, { name });
+    document.querySelector('#deleteEntryContentsWarning').textContent = translate('deleteContentsWarning');
+    document.querySelector('#deleteEntryTrashNotice').textContent = translate('trashNotice');
+    document.querySelector('#confirmDeleteEntryButton').textContent = translate(kind === 'folder' ? 'deleteFolderButton' : 'deleteProjectButton');
+    deleteEntryDialog.returnValue = '';
+    deleteEntryDialog.showModal();
+    const confirmed = await new Promise((resolve) => {
+      deleteEntryDialog.addEventListener('close', () => resolve(deleteEntryDialog.returnValue === 'confirm'), { once: true });
+    });
+    if (!confirmed) return;
+  } else if (!window.confirm(confirmation)) return;
 
   try {
     if (activeNote && saveTimer) {
@@ -1955,10 +2049,17 @@ function inlineMarkdown(text) {
     if (source.startsWith('/') || source.includes('\\') || source.split('/').some((part) => part === '..' || part === '.')) return alt;
     return protect(`<img data-local-path="${source}" alt="${alt}">`);
   });
+  const protectedUrls = [];
+  safe = safe.replace(/https?:\/\/[^\s<)]+/gi, (url) => {
+    const marker = `\u0000URLTOKEN${protectedUrls.length}\u0000`;
+    protectedUrls.push(url);
+    return marker;
+  });
   safe = safe.replace(/~~(.+?)~~/g, '<del>$1</del>');
   safe = safe.replace(/==(.+?)==/g, '<mark>$1</mark>');
   safe = safe.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/__(.+?)__/g, '<strong>$1</strong>');
   safe = safe.replace(/\*(.+?)\*/g, '<em>$1</em>').replace(/_(.+?)_/g, '<em>$1</em>');
+  safe = safe.replace(/\u0000URLTOKEN(\d+)\u0000/g, (_match, index) => protectedUrls[Number(index)]);
   safe = safe.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, (_match, label, url) => {
     return protect(`<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`);
   });

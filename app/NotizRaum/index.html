@@ -79,6 +79,27 @@
       <div class="dialog-actions"><button class="button button-secondary" type="button" id="cancelDialog" data-i18n="cancelButton">Cancel</button><button class="button button-primary" id="createSubmit" type="submit" data-i18n="createProjectButton">Create project</button></div>
     </form>
   </dialog>
+  <dialog class="create-dialog" id="trashDialog" aria-labelledby="trashDialogTitle">
+    <form method="dialog">
+      <div class="dialog-topline"><span class="dialog-icon" aria-hidden="true">🗑</span><button class="dialog-close" type="button" id="closeTrashDialog" aria-label="Schließen" data-i18n-aria-label="dialogClose">×</button></div>
+      <p class="eyebrow" data-i18n="trashDialogEyebrow">PAPIERKORB</p>
+      <h2 id="trashDialogTitle" data-i18n="trashDialogTitle">Papierkorb endgültig leeren?</h2>
+      <p class="dialog-description" data-i18n="trashDialogDescription">Diese Einträge werden unwiderruflich gelöscht.</p>
+      <ul class="trash-list" id="trashListing" aria-label="Einträge im Papierkorb" data-i18n-aria-label="trashListingLabel"></ul>
+      <p class="trash-confirm-count" id="trashConfirmCount"></p>
+      <div class="dialog-actions"><button class="button button-secondary" type="submit" value="cancel" data-i18n="cancelButton">Abbrechen</button><button class="button button-danger" type="submit" value="confirm" data-i18n="trashConfirmButton">Papierkorb leeren</button></div>
+    </form>
+  </dialog>
+  <dialog class="create-dialog" id="deleteEntryDialog" aria-labelledby="deleteEntryDialogTitle">
+    <form method="dialog">
+      <div class="dialog-topline"><span class="dialog-icon" aria-hidden="true">🗑</span><button class="dialog-close" type="button" id="closeDeleteEntryDialog" aria-label="Schließen" data-i18n-aria-label="dialogClose">×</button></div>
+      <p class="eyebrow" id="deleteEntryEyebrow"></p>
+      <h2 id="deleteEntryDialogTitle"></h2>
+      <p class="dialog-description" id="deleteEntryContentsWarning"></p>
+      <p class="dialog-description" id="deleteEntryTrashNotice"></p>
+      <div class="dialog-actions"><button class="button button-secondary" type="submit" value="cancel" data-i18n="cancelButton">Abbrechen</button><button class="button button-danger" id="confirmDeleteEntryButton" type="submit" value="confirm"></button></div>
+    </form>
+  </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

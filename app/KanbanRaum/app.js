@@ -6,7 +6,6 @@
   const welcomePanel = $('#welcome-panel');
   const taskDialog = $('#task-dialog');
   const taskForm = $('#task-form');
-  const infoDialog = $('#info-dialog');
   const toast = $('#toast');
   const themeToggle = $('#theme-toggle');
   const themeStorageKey = 'kanbanraum-theme';
@@ -55,6 +54,11 @@
   let pendingFiles = new Map();
   let renderedImageUrls = [];
   let toastTimer = null;
+  let pendingRenamePhaseName = null;
+  let pendingDeletePhaseName = null;
+  let pendingDeleteBoardName = null;
+  let pendingTrashEntries = [];
+  let pendingTrashPhaseName = null;
   const dataDirectoryName = '__data';
   const trashDirectoryName = '__bin';
   const defaultPhaseNamesByLanguage = {
@@ -528,9 +532,23 @@
     }
   }
 
+  function openDeleteBoardDialog(boardName) {
+    if (!projectHandle || !workspaceBoards.includes(boardName)) return;
+    pendingDeleteBoardName = boardName;
+    $('#delete-board-confirmation').textContent = t('boardDeleteConfirm', { name: boardName });
+    $('#delete-board-dialog').showModal();
+  }
+
+  async function confirmDeleteBoard() {
+    const boardName = pendingDeleteBoardName;
+    if (!boardName) return;
+    pendingDeleteBoardName = null;
+    $('#delete-board-dialog').close();
+    await moveWorkspaceBoardToTrash(boardName);
+  }
+
   async function moveWorkspaceBoardToTrash(boardName) {
     if (!projectHandle || !workspaceBoards.includes(boardName)) return;
-    if (!window.confirm(t('boardDeleteConfirm', { name: boardName }))) return;
 
     try {
       if (!await ensurePermission(projectHandle, true)) throw new Error(t('writePermissionDenied'));
@@ -1666,7 +1684,7 @@
         trashAllButton.title = t('phaseTrashAll');
         trashAllButton.setAttribute('aria-label', trashAllButton.title);
         trashAllButton.disabled = phaseTasks.length === 0;
-        trashAllButton.addEventListener('click', () => movePhaseTasksToTrash(phase.name));
+        trashAllButton.addEventListener('click', () => openMovePhaseTasksDialog(phase.name));
         phaseActions.append(trashAllButton);
       }
       const renameButton = makeElement('button', 'phase-manage', '✎');
@@ -2304,7 +2322,21 @@
       const listing = entries.length
         ? entries.map((entry) => `${entry.kind === 'directory' ? '📁' : '📄'} ${entry.path.join('/')}`).join('\n')
         : t('trashHiddenOnly');
-      if (!window.confirm(t('emptyTrashConfirm', { listing, count: entries.length }))) return;
+      pendingTrashEntries = topLevelEntries;
+      $('#empty-trash-confirmation').textContent = t('emptyTrashConfirm', { listing, count: entries.length });
+      $('#empty-trash-dialog').showModal();
+    } catch (error) {
+      showToast(t('trashEmptyError', { error: error.message }));
+      await updateTrashButton();
+    }
+  }
+
+  async function confirmEmptyTrash() {
+    const topLevelEntries = pendingTrashEntries;
+    if (!topLevelEntries.length) return;
+    pendingTrashEntries = [];
+    $('#empty-trash-dialog').close();
+    try {
       for (const entry of topLevelEntries) {
         await entry.directory.removeEntry(entry.name, { recursive: entry.kind === 'directory' });
       }
@@ -2377,14 +2409,30 @@
   async function renamePhase(phaseName) {
     const phase = phases.find((item) => item.name === phaseName);
     if (!phase || !rootHandle || !await ensurePermission(rootHandle, true)) return;
-    const input = window.prompt(t('phaseRenamePrompt'), phaseDisplayName(phaseName));
+    pendingRenamePhaseName = phaseName;
+    $('#rename-phase-name').value = phaseDisplayName(phaseName);
+    $('#rename-phase-dialog').showModal();
+    $('#rename-phase-name').focus();
+  }
+
+  async function saveRenamedPhase(event) {
+    event.preventDefault();
+    const phaseName = pendingRenamePhaseName;
+    if (!phaseName) return;
+    const phase = phases.find((item) => item.name === phaseName);
+    if (!phase || !rootHandle) return;
+    const input = $('#rename-phase-name').value;
     if (!input?.trim()) return;
     const newName = safeName(input);
     if (newName.startsWith('.')) {
       showToast(t('invalidPhaseName'));
       return;
     }
-    if (newName === phaseName) return;
+    if (newName === phaseName) {
+      pendingRenamePhaseName = null;
+      $('#rename-phase-dialog').close();
+      return;
+    }
     if (phases.some((item) => item.name !== phaseName && item.name.toLocaleLowerCase() === newName.toLocaleLowerCase())) {
       showToast(t('phaseExists', { phase: newName }));
       return;
@@ -2411,6 +2459,8 @@
         console.warn('Phase wurde umbenannt, aber die gespeicherte Reihenfolge konnte nicht aktualisiert werden.', orderError);
       }
       await loadWorkspace();
+      pendingRenamePhaseName = null;
+      $('#rename-phase-dialog').close();
       showToast(t('phaseRenamed', { phase: phaseDisplayName(newName) }));
     } catch (error) {
       if (destinationCreated && !sourceRemoved) {
@@ -2430,8 +2480,16 @@
     }
     const taskCount = tasks.filter((task) => task.phase === phaseName).length;
     const contents = taskCount ? t(taskCount === 1 ? 'phaseDeleteWithOneTask' : 'phaseDeleteWithManyTasks', { count: taskCount }) : '';
-    if (!window.confirm(t('phaseDeleteConfirm', { phase: phaseDisplayName(phaseName), contents }))) return;
+    pendingDeletePhaseName = phaseName;
+    $('#delete-phase-confirmation').textContent = t('phaseDeleteConfirm', { phase: phaseDisplayName(phaseName), contents });
+    $('#delete-phase-dialog').showModal();
+  }
 
+  async function confirmDeletePhase() {
+    const phaseName = pendingDeletePhaseName;
+    if (!phaseName) return;
+    pendingDeletePhaseName = null;
+    $('#delete-phase-dialog').close();
     try {
       if (!await ensurePermission(rootHandle, true)) throw new Error(t('writePermissionDenied'));
       await rootHandle.removeEntry(phaseName, { recursive: true });
@@ -2479,17 +2537,26 @@
     }
   }
 
-  async function movePhaseTasksToTrash(phaseName) {
+  function openMovePhaseTasksDialog(phaseName) {
     const phaseTasks = tasks.filter((task) => task.phase === phaseName);
     if (!phaseTasks.length) return;
     const listing = phaseTasks.map((task) => `• ${task.title}`).join('\n');
     const confirmKey = phaseTasks.length === 1 ? 'phaseTrashAllConfirmOne' : 'phaseTrashAllConfirmMany';
-    if (!window.confirm(t(confirmKey, {
+    pendingTrashPhaseName = phaseName;
+    $('#trash-phase-tasks-confirmation').textContent = t(confirmKey, {
       phase: phaseDisplayName(phaseName),
       count: phaseTasks.length,
       listing,
-    }))) return;
+    });
+    $('#trash-phase-tasks-dialog').showModal();
+  }
 
+  async function confirmMovePhaseTasksToTrash() {
+    const phaseName = pendingTrashPhaseName;
+    if (!phaseName) return;
+    pendingTrashPhaseName = null;
+    $('#trash-phase-tasks-dialog').close();
+    const phaseTasks = tasks.filter((task) => task.phase === phaseName);
     try {
       if (!await ensurePermission(rootHandle, true)) throw new Error(t('writePermissionDenied'));
       const trash = await rootHandle.getDirectoryHandle(trashDirectoryName, { create: true });
@@ -2537,13 +2604,40 @@
   $('#close-board-dialog').addEventListener('click', () => $('#board-dialog').close());
   $('#cancel-board-dialog').addEventListener('click', () => $('#board-dialog').close());
   $('#delete-board-button').addEventListener('click', () => {
-    if (activeBoardFolder) void moveWorkspaceBoardToTrash(activeBoardFolder);
+    if (activeBoardFolder) openDeleteBoardDialog(activeBoardFolder);
   });
+  $('#close-delete-board-dialog').addEventListener('click', () => {
+    pendingDeleteBoardName = null;
+    $('#delete-board-dialog').close();
+  });
+  $('#cancel-delete-board-dialog').addEventListener('click', () => {
+    pendingDeleteBoardName = null;
+    $('#delete-board-dialog').close();
+  });
+  $('#confirm-delete-board').addEventListener('click', confirmDeleteBoard);
   $('#new-task-button').addEventListener('click', () => openTaskDialog());
   $('#new-phase-button').addEventListener('click', createPhase);
   $('#phase-form').addEventListener('submit', saveNewPhase);
   $('#close-phase-dialog').addEventListener('click', () => $('#phase-dialog').close());
   $('#cancel-phase-dialog').addEventListener('click', () => $('#phase-dialog').close());
+  $('#rename-phase-form').addEventListener('submit', saveRenamedPhase);
+  $('#close-rename-phase-dialog').addEventListener('click', () => {
+    pendingRenamePhaseName = null;
+    $('#rename-phase-dialog').close();
+  });
+  $('#cancel-rename-phase-dialog').addEventListener('click', () => {
+    pendingRenamePhaseName = null;
+    $('#rename-phase-dialog').close();
+  });
+  $('#close-delete-phase-dialog').addEventListener('click', () => {
+    pendingDeletePhaseName = null;
+    $('#delete-phase-dialog').close();
+  });
+  $('#cancel-delete-phase-dialog').addEventListener('click', () => {
+    pendingDeletePhaseName = null;
+    $('#delete-phase-dialog').close();
+  });
+  $('#confirm-delete-phase').addEventListener('click', confirmDeletePhase);
   $('#search-input').addEventListener('input', renderBoard);
   $('#overview-phase-filter').addEventListener('change', renderBoard);
   $('#overview-priority-filter').addEventListener('change', renderBoard);
@@ -2576,6 +2670,24 @@
   $('#delete-task-view').addEventListener('click', deleteTask);
   $('#save-task-view').addEventListener('click', saveTaskView);
   $('#empty-trash-button').addEventListener('click', emptyTrash);
+  $('#close-empty-trash-dialog').addEventListener('click', () => {
+    pendingTrashEntries = [];
+    $('#empty-trash-dialog').close();
+  });
+  $('#cancel-empty-trash-dialog').addEventListener('click', () => {
+    pendingTrashEntries = [];
+    $('#empty-trash-dialog').close();
+  });
+  $('#confirm-empty-trash').addEventListener('click', confirmEmptyTrash);
+  $('#close-trash-phase-tasks-dialog').addEventListener('click', () => {
+    pendingTrashPhaseName = null;
+    $('#trash-phase-tasks-dialog').close();
+  });
+  $('#cancel-trash-phase-tasks-dialog').addEventListener('click', () => {
+    pendingTrashPhaseName = null;
+    $('#trash-phase-tasks-dialog').close();
+  });
+  $('#confirm-trash-phase-tasks').addEventListener('click', confirmMovePhaseTasksToTrash);
   $('#edit-task').addEventListener('click', () => setTaskDialogMode('edit'));
   $('#close-dialog').addEventListener('click', closeTaskDialog);
   taskDialog.addEventListener('close', () => {
@@ -2585,9 +2697,6 @@
     draftSubtasksSaving = false;
     renderDraftTaskSubtasks();
   });
-  $('#help-button').addEventListener('click', () => infoDialog.showModal());
-  $('#close-info').addEventListener('click', () => infoDialog.close());
-  $('#info-done').addEventListener('click', () => infoDialog.close());
   document.addEventListener('keydown', (event) => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
       event.preventDefault();
