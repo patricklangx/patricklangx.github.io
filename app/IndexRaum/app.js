@@ -403,7 +403,8 @@ function render() {
   const selected = data.categories.find((category) => category.id === activeCategory);
   const isAll = activeCategory === 'all';
   document.querySelector('#breadcrumbName').textContent = selected?.name ?? translate('overview');
-  document.querySelector('#dashboardTitle').textContent = isAll ? translate('allLinks') : selected?.name ?? translate('yourIndex');
+  const dashboardTitle = document.querySelector('#dashboardTitle');
+  dashboardTitle.textContent = isAll ? translate('allLinks') : selected?.name ?? translate('yourIndex');
   const dashboardDescription = document.querySelector('#dashboardDescription');
   dashboardDescription.textContent = !dataFileHandle
     ? translate('missingFileDescription')
@@ -482,8 +483,12 @@ function renderTabs() {
 }
 
 function makeFavicon(link) {
-  const wrap = document.createElement('span');
+  const wrap = document.createElement('a');
   wrap.className = 'favicon-wrap';
+  wrap.href = link.url;
+  wrap.target = '_blank';
+  wrap.rel = 'noopener noreferrer';
+  wrap.setAttribute('aria-label', `${link.name}: ${link.url}`);
   const image = document.createElement('img');
   const fallback = document.createElement('span');
   fallback.className = 'favicon-fallback';
@@ -537,7 +542,8 @@ function renderLinks() {
 
     const titleRow = document.createElement('div');
     titleRow.className = 'card-title-row';
-    titleRow.append(makeFavicon(link));
+    const favicon = makeFavicon(link);
+    titleRow.append(favicon);
     const title = document.createElement('h2');
     title.className = 'card-title';
     title.dataset.linkUrl = link.url;
@@ -548,27 +554,39 @@ function renderLinks() {
     titleLink.rel = 'noopener noreferrer';
     titleLink.textContent = link.name;
     titleLink.setAttribute('aria-label', `${link.name}: ${link.url}`);
+    const tooltipTargets = [favicon, titleLink];
+    let tooltipHideTimer;
     const showLinkTooltip = () => {
+      clearTimeout(tooltipHideTimer);
       title.classList.add('show-link-tooltip');
       card.classList.add('link-tooltip-active');
     };
     const hideLinkTooltip = () => {
-      if (titleLink.matches(':hover, :focus')) return;
-      title.classList.remove('show-link-tooltip');
-      card.classList.remove('link-tooltip-active');
+      clearTimeout(tooltipHideTimer);
+      tooltipHideTimer = setTimeout(() => {
+        if (tooltipTargets.some((target) => target.matches(':hover, :focus'))) return;
+        title.classList.remove('show-link-tooltip');
+        card.classList.remove('link-tooltip-active');
+      }, 100);
     };
-    titleLink.addEventListener('mouseenter', showLinkTooltip);
-    titleLink.addEventListener('mouseleave', hideLinkTooltip);
-    titleLink.addEventListener('focus', showLinkTooltip);
-    titleLink.addEventListener('blur', hideLinkTooltip);
     title.append(titleLink);
     titleRow.append(title);
     card.append(titleRow);
     if (link.description?.trim()) {
-      const description = document.createElement('p');
+      const description = document.createElement('a');
       description.className = 'card-description';
+      description.href = link.url;
+      description.target = '_blank';
+      description.rel = 'noopener noreferrer';
       description.textContent = maskDescription(link.description);
+      tooltipTargets.push(description);
       card.append(description);
+    }
+    for (const target of tooltipTargets) {
+      target.addEventListener('mouseenter', showLinkTooltip);
+      target.addEventListener('mouseleave', hideLinkTooltip);
+      target.addEventListener('focus', showLinkTooltip);
+      target.addEventListener('blur', hideLinkTooltip);
     }
 
     const bottom = document.createElement('div');
@@ -674,6 +692,10 @@ function normalizeUrl(value) {
   return url.href;
 }
 
+function namesMatch(first, second) {
+  return first.trim().toLocaleLowerCase(locale) === second.trim().toLocaleLowerCase(locale);
+}
+
 linkForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   const name = document.querySelector('#linkNameInput').value.trim();
@@ -690,6 +712,11 @@ linkForm.addEventListener('submit', async (event) => {
   }
   if (!name || !category) {
     error.textContent = translate('requiredFields');
+    error.hidden = false;
+    return;
+  }
+  if (!editingLinkId && data.links.some((link) => namesMatch(link.name, name))) {
+    error.textContent = translate('duplicateLinkName');
     error.hidden = false;
     return;
   }
@@ -718,6 +745,7 @@ function openCategoryDialog(category = null) {
     ? translate('editCategoryDescription')
     : translate('newCategoryDescription');
   document.querySelector('#categoryNameInput').value = category?.name ?? '';
+  document.querySelector('#categoryFormError').hidden = true;
   renderCategoryIconPicker();
   categoryDialog.showModal();
   document.querySelector('#categoryNameInput').focus();
@@ -746,6 +774,12 @@ categoryForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   const name = document.querySelector('#categoryNameInput').value.trim();
   if (!name) return;
+  if (!editingCategoryId && data.categories.some((category) => namesMatch(category.name, name))) {
+    const error = document.querySelector('#categoryFormError');
+    error.textContent = translate('duplicateCategoryName');
+    error.hidden = false;
+    return;
+  }
   if (editingCategoryId) {
     const category = data.categories.find((entry) => entry.id === editingCategoryId);
     if (category) Object.assign(category, { name, icon: selectedCategoryIcon });
