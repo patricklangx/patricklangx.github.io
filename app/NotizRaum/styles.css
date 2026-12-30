@@ -59,6 +59,8 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .tree-item.drop-target { background: #e3eee4; outline: 2px dashed #76967b; outline-offset: -2px; color: var(--green-dark); }
 .tree-item.project-row.drop-target[data-drop-position="before"] { box-shadow: inset 0 3px 0 #76967b; }
 .tree-item.project-row.drop-target[data-drop-position="after"] { box-shadow: inset 0 -3px 0 #76967b; }
+.tree-item.note-row.drop-target[data-drop-position="before"] { box-shadow: inset 0 2px 0 #76967b; }
+.tree-item.note-row.drop-target[data-drop-position="after"] { box-shadow: inset 0 -2px 0 #76967b; }
 .tree-item.project-row { color: #343d36; font-weight: 650; margin-top: 2px; }
 .tree-item.project-row.active { color: var(--green-dark); }
 .tree-item.note-row .tree-arrow { width: 0; flex-basis: 0; }

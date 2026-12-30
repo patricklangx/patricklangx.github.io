@@ -23,6 +23,7 @@ let expandedPaths = new Set();
 let saveTimer = null;
 let toastTimer = null;
 let previewObjectUrls = [];
+let draggedTreeEntry = null;
 
 const IMAGE_DIRECTORY_NAME = '__data';
 const LEGACY_IMAGE_DIRECTORY_NAMES = ['__images', '__images__'];
@@ -391,8 +392,14 @@ async function appendDirectoryEntries(parent, directoryHandle, parentPath) {
     if (handle.kind === 'directory' && !HIDDEN_DIRECTORY_NAMES.has(name.toLocaleLowerCase('en-US'))) entries.push({ name, handle, kind: 'folder' });
     else if (name.toLowerCase().endsWith('.md')) entries.push({ name, handle, kind: 'note' });
   }
+  const orderIndex = new Map((await readFolderMetadata(directoryHandle)).noteOrder.map((name, index) => [name, index]));
   entries.sort((a, b) => {
     if (a.kind !== b.kind) return a.kind === 'folder' ? -1 : 1;
+    if (a.kind === 'note') {
+      const aIndex = orderIndex.get(a.name);
+      const bIndex = orderIndex.get(b.name);
+      if (aIndex !== undefined || bIndex !== undefined) return (aIndex ?? Number.MAX_SAFE_INTEGER) - (bIndex ?? Number.MAX_SAFE_INTEGER);
+    }
     return a.name.localeCompare(b.name, 'de', { sensitivity: 'base' });
   });
   for (const entry of entries) {
@@ -429,7 +436,10 @@ async function appendDirectoryEntries(parent, directoryHandle, parentPath) {
       attachDragSource(row, 'folder', path);
       attachDropTarget(row, 'folder', path);
     }
-    else attachDragSource(row, 'note', path);
+    else {
+      attachDragSource(row, 'note', path);
+      attachNoteDropTarget(row, path);
+    }
     if (expanded) {
       const nested = document.createElement('div');
       nested.className = 'tree-children';
@@ -471,13 +481,18 @@ function attachDragSource(row, kind, path) {
   row.draggable = true;
   row.title = translate('dragSourceTooltip');
   row.addEventListener('dragstart', (event) => {
+    draggedTreeEntry = { kind, path };
     event.dataTransfer.setData('application/x-notizraum-entry', JSON.stringify({ kind, path }));
     event.dataTransfer.effectAllowed = 'move';
     row.classList.add('dragging');
   });
   row.addEventListener('dragend', () => {
+    draggedTreeEntry = null;
     row.classList.remove('dragging');
-    tree.querySelectorAll('.drop-target').forEach((target) => target.classList.remove('drop-target'));
+    tree.querySelectorAll('.drop-target').forEach((target) => {
+      target.classList.remove('drop-target');
+      delete target.dataset.dropPosition;
+    });
   });
 }
 
@@ -501,6 +516,41 @@ function attachDropTarget(row, kind, path) {
       void moveTreeEntry(payload, { kind, path });
     } catch (error) {
       showToast(translate('treeMoveError', { details: error.message }));
+    }
+  });
+}
+
+function attachNoteDropTarget(row, path) {
+  row.title = translate('noteOrderDropTooltip');
+  row.addEventListener('dragover', (event) => {
+    if (draggedTreeEntry?.kind !== 'note'
+      || pathKey(draggedTreeEntry.path.slice(0, -1)) !== pathKey(path.slice(0, -1))
+      || pathKey(draggedTreeEntry.path) === pathKey(path)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    const bounds = row.getBoundingClientRect();
+    row.dataset.dropPosition = event.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after';
+    row.classList.add('drop-target');
+  });
+  row.addEventListener('dragleave', (event) => {
+    if (!row.contains(event.relatedTarget)) {
+      row.classList.remove('drop-target');
+      delete row.dataset.dropPosition;
+    }
+  });
+  row.addEventListener('drop', (event) => {
+    if (draggedTreeEntry?.kind !== 'note'
+      || pathKey(draggedTreeEntry.path.slice(0, -1)) !== pathKey(path.slice(0, -1))) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const position = row.dataset.dropPosition ?? 'after';
+    row.classList.remove('drop-target');
+    delete row.dataset.dropPosition;
+    try {
+      const payload = JSON.parse(event.dataTransfer.getData('application/x-notizraum-entry'));
+      void reorderNote(payload.path, path, position);
+    } catch (error) {
+      showToast(translate('noteOrderSaveError', { details: error.message }));
     }
   });
 }
@@ -556,6 +606,51 @@ async function reorderProject(sourceName, targetName, position) {
     showToast(translate('projectOrderSaved'));
   } catch (error) {
     showToast(translate('projectOrderSaveError', { details: error.message }));
+  }
+}
+
+async function reorderNote(sourcePath, targetPath, position) {
+  if (!Array.isArray(sourcePath) || !Array.isArray(targetPath)
+    || sourcePath.length < 2 || targetPath.length < 2
+    || pathKey(sourcePath.slice(0, -1)) !== pathKey(targetPath.slice(0, -1))
+    || pathKey(sourcePath) === pathKey(targetPath)) return;
+
+  const project = projects.find((entry) => entry.name === sourcePath[0]);
+  if (!project) return;
+
+  try {
+    const directory = await resolveDirectoryPath(project.handle, sourcePath.slice(1, -1));
+    const metadata = await readFolderMetadata(directory);
+    const noteNames = [];
+    for await (const [name, handle] of directory.entries()) {
+      if (handle.kind === 'file' && name.toLowerCase().endsWith('.md')) noteNames.push(name);
+    }
+    const orderIndex = new Map(metadata.noteOrder.map((name, index) => [name, index]));
+    noteNames.sort((a, b) => {
+      const aIndex = orderIndex.get(a);
+      const bIndex = orderIndex.get(b);
+      if (aIndex !== undefined || bIndex !== undefined) return (aIndex ?? Number.MAX_SAFE_INTEGER) - (bIndex ?? Number.MAX_SAFE_INTEGER);
+      return a.localeCompare(b, 'de', { sensitivity: 'base' });
+    });
+
+    const originalOrder = [...noteNames];
+    const sourceName = sourcePath.at(-1);
+    const targetName = targetPath.at(-1);
+    const sourceIndex = noteNames.indexOf(sourceName);
+    if (sourceIndex < 0 || !noteNames.includes(targetName)) return;
+    noteNames.splice(sourceIndex, 1);
+    const targetIndex = noteNames.indexOf(targetName);
+    noteNames.splice(targetIndex + (position === 'after' ? 1 : 0), 0, sourceName);
+    if (noteNames.every((name, index) => name === originalOrder[index])) return;
+
+    await updateFolderMetadata(directory, (latestMetadata) => {
+      latestMetadata.noteOrder = noteNames;
+      return latestMetadata;
+    });
+    await renderTree();
+    showToast(translate('noteOrderSaved'));
+  } catch (error) {
+    showToast(translate('noteOrderSaveError', { details: error.message }));
   }
 }
 
@@ -925,6 +1020,7 @@ function renderEditor(markdown, initialView = 'preview') {
             <button type="button" data-command="horizontalRule" title="${escapeHtml(translate('formatHorizontalRule'))}" aria-label="${escapeHtml(translate('formatHorizontalRule'))}"><svg class="toolbar-rule-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3 10h14"/></svg></button>
             <button type="button" data-command="quote" title="${escapeHtml(translate('formatQuote'))}" aria-label="${escapeHtml(translate('formatQuote'))}">❞</button>
             <button type="button" data-command="link" title="${escapeHtml(translate('formatLink'))}" aria-label="${escapeHtml(translate('formatLink'))}"><svg class="toolbar-link-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9.5 14.5 14.5 9.5"/><path d="M7.4 16.6 5.6 18.4a4 4 0 0 1-5.7-5.7l5-5a4 4 0 0 1 5.7 0"/><path d="m16.6 7.4 1.8-1.8a4 4 0 1 1 5.7 5.7l-5 5a4 4 0 0 1-5.7 0"/></svg></button>
+            <button type="button" data-command="timestamp" title="${escapeHtml(translate('insertDateTime'))}" aria-label="${escapeHtml(translate('insertDateTime'))}">◷</button>
             <button type="button" data-command="code" title="${escapeHtml(translate('formatInlineCode'))}" aria-label="${escapeHtml(translate('formatInlineCode'))}">&lt;/&gt;</button>
             <button type="button" data-command="codeBlock" title="${escapeHtml(translate('formatCodeBlock'))}" aria-label="${escapeHtml(translate('formatCodeBlock'))}">{ }</button>
             <span class="emoji-picker-anchor">
@@ -1058,7 +1154,11 @@ function applyEditorCommand(editor, command) {
     selectionStart = start + contentStart;
     selectionEnd = selectionStart + (isWrapped ? wrappedCore.length : coreOrHint.length);
   };
-  if (command === 'bold') wrapSelection('**');
+  if (command === 'timestamp') {
+    replacement = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date());
+    selectionStart = start + replacement.length;
+    selectionEnd = selectionStart;
+  } else if (command === 'bold') wrapSelection('**');
   else if (command === 'italic') wrapSelection('*');
   else if (command === 'strikeThrough') wrapSelection('~~');
   else if (command === 'highlight') wrapSelection('==');
@@ -1208,7 +1308,7 @@ async function readFolderMetadata(directoryHandle) {
     fileHandle = await directoryHandle.getFileHandle(FOLDER_METADATA_FILENAME);
   } catch (error) {
     if (error.name !== 'NotFoundError') throw error;
-    return { version: 1, createdAt: null, files: {} };
+    return { version: 1, createdAt: null, files: {}, noteOrder: [] };
   }
   try {
     const contents = await (await fileHandle.getFile()).text();
@@ -1216,10 +1316,11 @@ async function readFolderMetadata(directoryHandle) {
     return {
       version: 1,
       createdAt: typeof metadata.createdAt === 'string' ? metadata.createdAt : null,
-      files: metadata.files && typeof metadata.files === 'object' && !Array.isArray(metadata.files) ? metadata.files : {}
+      files: metadata.files && typeof metadata.files === 'object' && !Array.isArray(metadata.files) ? metadata.files : {},
+      noteOrder: Array.isArray(metadata.noteOrder) ? metadata.noteOrder.filter((name) => typeof name === 'string') : []
     };
   } catch {
-    return { version: 1, createdAt: null, files: {} };
+    return { version: 1, createdAt: null, files: {}, noteOrder: [] };
   }
 }
 
@@ -1238,6 +1339,7 @@ function updateFolderMetadata(directoryHandle, update) {
 async function removeNoteMetadata(directoryHandle, filename) {
   await updateFolderMetadata(directoryHandle, (metadata) => {
     delete metadata.files[filename];
+    metadata.noteOrder = metadata.noteOrder.filter((name) => name !== filename);
     return metadata;
   });
 }
@@ -1662,7 +1764,7 @@ async function moveTreeEntry(source, destination) {
     let noteFile = null;
     if (isNote) {
       noteFile = await sourceHandle.getFile();
-      await ensureNoteMetadata(parent, name, noteFile.lastModified);
+      await ensureNoteMetadata(sourceParent, name, noteFile.lastModified);
       noteMetadata = (await readFolderMetadata(sourceParent)).files[name] ?? {};
       const targetHandle = await destinationDirectory.getFileHandle(name, { create: true });
       try {
@@ -1755,6 +1857,7 @@ async function renameNoteMetadata(directoryHandle, oldName, newName, createdAt, 
       : { createdAt, modifiedAt };
     delete metadata.files[oldName];
     metadata.files[newName] = previous;
+    metadata.noteOrder = metadata.noteOrder.map((name) => name === oldName ? newName : name);
     return metadata;
   });
 }
@@ -1787,23 +1890,24 @@ async function deleteSelectedItem() {
   }
 
   const confirmKey = kind === 'note' ? 'deleteNoteConfirm' : kind === 'folder' ? 'deleteFolderConfirm' : 'deleteProjectConfirm';
-  const contentsWarning = kind === 'note' ? '' : `\n\n${translate('deleteContentsWarning')}`;
-  const trashNotice = `\n\n${translate('trashNotice')}`;
   let archiveNotice = '';
-  const confirmation = `${translate(confirmKey, { name: name.replace(/\.md$/i, '') })}${contentsWarning}${trashNotice}`;
-  if (kind !== 'note') {
-    document.querySelector('#deleteEntryEyebrow').textContent = translate(kind === 'folder' ? 'deleteFolderEyebrow' : 'deleteProjectEyebrow');
-    document.querySelector('#deleteEntryDialogTitle').textContent = translate(confirmKey, { name });
-    document.querySelector('#deleteEntryContentsWarning').textContent = translate('deleteContentsWarning');
-    document.querySelector('#deleteEntryTrashNotice').textContent = translate('trashNotice');
-    document.querySelector('#confirmDeleteEntryButton').textContent = translate(kind === 'folder' ? 'deleteFolderButton' : 'deleteProjectButton');
-    deleteEntryDialog.returnValue = '';
-    deleteEntryDialog.showModal();
-    const confirmed = await new Promise((resolve) => {
-      deleteEntryDialog.addEventListener('close', () => resolve(deleteEntryDialog.returnValue === 'confirm'), { once: true });
-    });
-    if (!confirmed) return;
-  } else if (!window.confirm(confirmation)) return;
+  const eyebrowKey = kind === 'note' ? 'deleteNoteEyebrow' : kind === 'folder' ? 'deleteFolderEyebrow' : 'deleteProjectEyebrow';
+  const displayName = kind === 'note' ? name.replace(/\.md$/i, '') : name;
+  const contentsWarning = document.querySelector('#deleteEntryContentsWarning');
+  document.querySelector('#deleteEntryEyebrow').textContent = translate(eyebrowKey);
+  document.querySelector('#deleteEntryDialogTitle').textContent = translate(confirmKey, { name: displayName });
+  contentsWarning.textContent = kind === 'note' ? '' : translate('deleteContentsWarning');
+  contentsWarning.hidden = kind === 'note';
+  document.querySelector('#deleteEntryTrashNotice').textContent = translate('trashNotice');
+  document.querySelector('#confirmDeleteEntryButton').textContent = translate(
+    kind === 'note' ? 'deleteNoteButton' : kind === 'folder' ? 'deleteFolderButton' : 'deleteProjectButton'
+  );
+  deleteEntryDialog.returnValue = '';
+  deleteEntryDialog.showModal();
+  const confirmed = await new Promise((resolve) => {
+    deleteEntryDialog.addEventListener('close', () => resolve(deleteEntryDialog.returnValue === 'confirm'), { once: true });
+  });
+  if (!confirmed) return;
 
   try {
     if (activeNote && saveTimer) {
